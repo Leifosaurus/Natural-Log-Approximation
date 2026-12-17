@@ -1,5 +1,8 @@
 mod plotter;
 
+use std::time::Instant;
+
+const LN2: f64 = 0.69314718055994530941723212145818;
 const START: f64 = 0.1;
 const END: f64 = 10.0;
 const STEP: f64 = 1e-5;
@@ -9,33 +12,45 @@ fn main() {
     let mut y_elements: Vec<f64> = Vec::new();
     let mut y_elements_m1: Vec<f64> = Vec::new();
     let mut y_elements_m2: Vec<f64> = Vec::new();
-
-    let mut count_1 = 0;
-    let mut count_2 = 0;
-    //let mut sum: f64 = 0.0;
     for i in 0..((END - START) / STEP).ceil() as i32 {
         let x = START + STEP * i as f64;
-        x_elements.push(x);
-        y_elements_m1.push(approx_ln_pre_method_1(x, ERROR));
-        y_elements_m2.push(approx_ln_pre_method_2(x, ERROR));
-        let (result, second) = approx_ln_pre(x, ERROR);
-        y_elements.push(result);
-        if second {
-            count_2 += 1;
-        } else {
-            count_1 += 1;
-        }
+        x_elements.push(x);  
     }
-    //println!("{}", sum);
-    println!("Method 1: {}", count_1);
-    println!("Method 2: {}", count_2);
-    //plotter::plot(x_elements, y_elements_m1, Some(y_elements_m2)).unwrap();
-    plotter::plot(x_elements, y_elements_m1, None).unwrap();
+    //Method 1
+    println!("Started Method 1");
+    let now_m1 = Instant::now();
+    for i in 0..((END - START) / STEP).ceil() as i32 {
+        let x = START + STEP * i as f64;
+        y_elements_m1.push(approx_ln_pre_method_1(x, ERROR));
+    }
+    let elapsed_m1 = now_m1.elapsed();
+    println!("Finished Method 1 with {:?}", elapsed_m1);
+    //Method 2
+    println!("Started Method 2");
+    let now_m2 = Instant::now();
+    for i in 0..((END - START) / STEP).ceil() as i32 {
+        let x = START + STEP * i as f64;
+        y_elements_m2.push(approx_ln_pre_method_2(x, ERROR));
+    }
+    let elapsed_m2 = now_m2.elapsed();
+    println!("Finished Method 2 with {:?}", elapsed_m2);
+    //Method Hybrid
+    println!("Started Method Hybrid");
+    let now = Instant::now();
+    for i in 0..((END - START) / STEP).ceil() as i32 {
+        let x = START + STEP * i as f64;
+        y_elements.push(approx_ln_pre(x, ERROR));
+    }
+    let elapsed = now.elapsed();
+    println!("Finished Method Hybrid with {:?}", elapsed);
+
+    plotter::plot(x_elements, y_elements, None).unwrap();
 }
-fn approx_ln_pre(x: f64, error: f64) -> (f64, bool) {
+fn approx_ln_pre(x: f64, error: f64) -> f64 {
     //x1
     let mut x1: f64 = x; // For Dimension 0 --> 1
-    if x1 > 1.0 { x1 = 1.0 / x1}
+    let mut changed = false;
+    if x1 > 1.0 { x1 = 1.0 / x1; changed = true;}
 
     //x2
     let mut sx: f64 = x; // Gets the biggest power of 2 that is smaller than x
@@ -76,15 +91,20 @@ fn approx_ln_pre(x: f64, error: f64) -> (f64, bool) {
     }
 
     if k2 > k1 {
-        return (approx_ln(x1, k1), false); // For Dimension 0 --> 1
+        if changed { // For Dimension 0 --> 1
+            return -approx_ln(x1, k1); // transformed
+        } else {
+            return approx_ln(x1, k1); // untransformed
+        }
     } else {
-        return (approx_ln(x2, k2), true); // For Dimension 1 --> 2
+        return approx_ln(x2, k2) + i as f64 * LN2; // For Dimension 1 --> 2
     }
 }
 
 fn approx_ln_pre_method_1(x: f64, error: f64) -> f64 {
     let mut x1: f64 = x; // For Dimension 0 --> 1
-    if x1 > 1.0 { x1 = 1.0 / x1}
+    let mut changed = false;
+    if x1 > 1.0 { x1 = 1.0 / x1; changed = true;}
 
     //Error
     let mut k1: u32 = 0;
@@ -95,8 +115,12 @@ fn approx_ln_pre_method_1(x: f64, error: f64) -> f64 {
         cerror1 *= smaller_x1;
         k1 += 1;
     }
-
-    return approx_ln(x1, k1); // For Dimension 0 --> 1
+    if changed {
+        return -approx_ln(x1, k1); // transformed
+    } else {
+        return approx_ln(x1, k1); // untransformed
+    }
+    
 }
 fn approx_ln_pre_method_2(x: f64, error: f64) -> f64 {
     let mut sx: f64 = x; // Gets the biggest power of 2 that is smaller than x
@@ -124,17 +148,18 @@ fn approx_ln_pre_method_2(x: f64, error: f64) -> f64 {
     if k2 != 0 {
         k2 -= 1;
     }
-    return approx_ln(x2, k2); // For Dimension 1 --> 2
+    return approx_ln(x2, k2) + i as f64 * LN2; // For Dimension 1 --> 2
 }
 
 fn approx_ln (x: f64, k: u32) -> f64 {
     let mut result: f64 = 0.0;
     let mut sign: i8 = 1;//(k % 2) as i8 * 2 - 1;
     let y = x - 1.0;
+    let mut ypow = y;
     for n in 0..k {
         //if n % 2 == 0 { sign = 1; } else {  sign= -1; }
-        result += sign as f64 * y / (n as f64 + 1.0);
-        result *= y;
+        result += sign as f64 * ypow / (n as f64 + 1.0);
+        ypow *= y;
         sign *= -1;
     }
     return result as f64;
