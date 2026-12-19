@@ -1,5 +1,6 @@
 mod plotter;
 
+use std::cmp::min;
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::Instant;
@@ -8,9 +9,12 @@ const LN2: f64 = 0.69314718055994530941723212145818;
 const START: f64 = 0.1;
 const END: f64 = 10.0;
 const STEP: f64 = 1e-5;
+const BATCHSIZE: usize = 5e3 as usize;
 const ERROR: f64 = 1e-5;
 fn main() {
     let count =((END - START) / STEP).ceil() as i32;
+    let batches: f32 = count as f32 / BATCHSIZE as f32;
+    println!("Batches: {}", batches);
     let mut x_elements: Vec<f64> = Vec::new();
     let mut y_elements: Vec<f64> = Vec::new();
     let mut y_elements_m1: Vec<f64> = Vec::new();
@@ -23,21 +27,27 @@ fn main() {
     println!("Started Method 1");
     let now_m1 = Instant::now();
     let (tx, rx): (mpsc::Sender<f64>, mpsc::Receiver<f64>) = mpsc::channel();
-    for i in 0..count as i32 {
-        let x = START + STEP * i as f64;
+    let mut x_elements_m1 = x_elements.clone();
+    for _ in 0..batches.ceil() as i32 {
+        let batch_m1: Vec<f64> = x_elements_m1.drain(..BATCHSIZE.min(x_elements_m1.len())).collect();
         let tx_clone = tx.clone();
         thread::spawn(move || {
-            let result = approx_ln_pre_method_1(x, ERROR);
-            tx_clone.send(result).unwrap();
+            //println!("Thread {}: Started", i);
+            for x in batch_m1 {
+                let result = approx_ln_pre_method_1(x, ERROR);
+                tx_clone.send(result).unwrap();
+            }
+            //println!("Thread {}: Finished", i);
         });
     }
     println!("Started Threads");
     drop(tx);
     for _ in 0..count as i32 {
-        let result = rx.recv().unwrap();
+        let result = rx.recv().unwrap();;
         y_elements_m1.push(result);
     }
     drop(rx);
+    y_elements_m1.sort_by(f64::total_cmp);
     let elapsed_m1 = now_m1.elapsed();
     println!("Finished Method 1 with {:?}", elapsed_m1);
     //Method 2
