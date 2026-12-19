@@ -1,5 +1,7 @@
 mod plotter;
 
+use std::sync::{mpsc, Arc, Mutex};
+use std::thread;
 use std::time::Instant;
 
 const LN2: f64 = 0.69314718055994530941723212145818;
@@ -8,27 +10,40 @@ const END: f64 = 10.0;
 const STEP: f64 = 1e-5;
 const ERROR: f64 = 1e-5;
 fn main() {
+    let count =((END - START) / STEP).ceil() as i32;
     let mut x_elements: Vec<f64> = Vec::new();
     let mut y_elements: Vec<f64> = Vec::new();
     let mut y_elements_m1: Vec<f64> = Vec::new();
     let mut y_elements_m2: Vec<f64> = Vec::new();
     for i in 0..((END - START) / STEP).ceil() as i32 {
         let x = START + STEP * i as f64;
-        x_elements.push(x);  
+        x_elements.push(x);
     }
     //Method 1
     println!("Started Method 1");
     let now_m1 = Instant::now();
-    for i in 0..((END - START) / STEP).ceil() as i32 {
+    let (tx, rx): (mpsc::Sender<f64>, mpsc::Receiver<f64>) = mpsc::channel();
+    for i in 0..count as i32 {
         let x = START + STEP * i as f64;
-        y_elements_m1.push(approx_ln_pre_method_1(x, ERROR));
+        let tx_clone = tx.clone();
+        thread::spawn(move || {
+            let result = approx_ln_pre_method_1(x, ERROR);
+            tx_clone.send(result).unwrap();
+        });
     }
+    println!("Started Threads");
+    drop(tx);
+    for _ in 0..count as i32 {
+        let result = rx.recv().unwrap();
+        y_elements_m1.push(result);
+    }
+    drop(rx);
     let elapsed_m1 = now_m1.elapsed();
     println!("Finished Method 1 with {:?}", elapsed_m1);
     //Method 2
     println!("Started Method 2");
     let now_m2 = Instant::now();
-    for i in 0..((END - START) / STEP).ceil() as i32 {
+    for i in 0..count as i32 {
         let x = START + STEP * i as f64;
         y_elements_m2.push(approx_ln_pre_method_2(x, ERROR));
     }
@@ -37,14 +52,14 @@ fn main() {
     //Method Hybrid
     println!("Started Method Hybrid");
     let now = Instant::now();
-    for i in 0..((END - START) / STEP).ceil() as i32 {
+    for i in 0..count as i32 {
         let x = START + STEP * i as f64;
         y_elements.push(approx_ln_pre(x, ERROR));
     }
     let elapsed = now.elapsed();
     println!("Finished Method Hybrid with {:?}", elapsed);
 
-    plotter::plot(x_elements, y_elements, None).unwrap();
+    plotter::plot(x_elements, y_elements_m1, None).unwrap();
 }
 fn approx_ln_pre(x: f64, error: f64) -> f64 {
     //x1
