@@ -40,13 +40,14 @@ fn main() {
             //println!("Thread {}: Finished", i);
         });
     }
-    println!("Started Threads");
+    println!("Started Threads: {:?}", now_m1.elapsed());
     drop(tx);
     for _ in 0..count as i32 {
         let result = rx.recv().unwrap();;
         y_elements_m1.push(result);
     }
     drop(rx);
+    println!("Finished Threads: {:?}", now_m1.elapsed());
     y_elements_m1.sort_by(f64::total_cmp);
     let elapsed_m1 = now_m1.elapsed();
     println!("Finished Method 1 with {:?}", elapsed_m1);
